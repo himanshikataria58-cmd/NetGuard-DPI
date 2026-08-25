@@ -105,10 +105,18 @@ AppType sniToAppType(const std::string& sni) {
     }
     
     // Twitter/X
+    // Note: "x.com" and "t.co" must be checked as domain suffixes,
+    // not bare substrings — otherwise domains like "www.netflix.com"
+    // or "www.microsoft.com" incorrectly match because they happen
+    // to end in the letters "x.com" / "t.co".
+    auto endsWith = [](const std::string& str, const std::string& suffix) {
+        if (suffix.size() > str.size()) return false;
+        return str.compare(str.size() - suffix.size(), suffix.size(), suffix) == 0;
+    };
     if (lower_sni.find("twitter") != std::string::npos ||
         lower_sni.find("twimg") != std::string::npos ||
-        lower_sni.find("x.com") != std::string::npos ||
-        lower_sni.find("t.co") != std::string::npos) {
+        lower_sni == "x.com" || endsWith(lower_sni, ".x.com") ||
+        lower_sni == "t.co"  || endsWith(lower_sni, ".t.co")) {
         return AppType::TWITTER;
     }
     
