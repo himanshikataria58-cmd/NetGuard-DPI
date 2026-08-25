@@ -22,6 +22,7 @@
 #include "sni_extractor.h"
 #include "types.h"
 #include "statistics.h"
+#include "rule_config.h"
 
 using namespace PacketAnalyzer;
 using namespace DPI;
@@ -603,6 +604,7 @@ Options:
   --block-ip <ip>        Block source IP
   --block-app <app>      Block application (YouTube, Facebook, etc.)
   --block-domain <dom>   Block domain (substring match)
+  --rules <file>         Load blocking rules from a config file
   --lbs <n>              Number of load balancer threads (default: 2)
   --fps <n>              FP threads per LB (default: 2)
 
@@ -623,6 +625,8 @@ int main(int argc, char* argv[]) {
     DPIEngine::Config cfg;
     std::vector<std::string> block_ips, block_apps, block_domains;
     
+    std::string rules_file;
+
     for (int i = 3; i < argc; i++) {
         std::string arg = argv[i];
         if (arg == "--block-ip" && i + 1 < argc) block_ips.push_back(argv[++i]);
@@ -630,13 +634,35 @@ int main(int argc, char* argv[]) {
         else if (arg == "--block-domain" && i + 1 < argc) block_domains.push_back(argv[++i]);
         else if (arg == "--lbs" && i + 1 < argc) cfg.num_lbs = std::stoi(argv[++i]);
         else if (arg == "--fps" && i + 1 < argc) cfg.fps_per_lb = std::stoi(argv[++i]);
+        else if (arg == "--rules" && i + 1 < argc) rules_file = argv[++i];
     }
+
     
-    DPIEngine engine(cfg);
+
+        DPIEngine engine(cfg);
     
     for (const auto& ip : block_ips) engine.blockIP(ip);
     for (const auto& app : block_apps) engine.blockApp(app);
     for (const auto& dom : block_domains) engine.blockDomain(dom);
+
+    if (!rules_file.empty()) {
+        NetGuard::RuleConfigLoader loader;
+        if (loader.loadFromFile(rules_file)) {
+            for (const auto& rule : loader.getRules()) {
+                switch (rule.type) {
+                    case NetGuard::RuleType::BLOCK_IP:
+                        engine.blockIP(rule.value);
+                        break;
+                    case NetGuard::RuleType::BLOCK_APP:
+                        engine.blockApp(rule.value);
+                        break;
+                    case NetGuard::RuleType::BLOCK_DOMAIN:
+                        engine.blockDomain(rule.value);
+                        break;
+                }
+            }
+        }
+    }
     
     if (!engine.process(input, output)) {
         return 1;
