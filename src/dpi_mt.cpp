@@ -21,6 +21,7 @@
 #include "packet_parser.h"
 #include "sni_extractor.h"
 #include "types.h"
+#include "statistics.h"
 
 using namespace PacketAnalyzer;
 using namespace DPI;
@@ -488,6 +489,7 @@ public:
             stats_.total_bytes += pkt.data.size();
             if (parsed.has_tcp) stats_.tcp_packets++;
             else if (parsed.has_udp) stats_.udp_packets++;
+                        size_stats_.recordPacket(static_cast<uint32_t>(pkt.data.size()), parsed.ip_version == 4);
             
             // Dispatch to LB (hash-based)
             FiveTupleHash hasher;
@@ -522,6 +524,7 @@ private:
     Rules rules_;
     Stats stats_;
     TSQueue<Packet> output_queue_;
+    NetGuard::PacketStatistics size_stats_;
     std::vector<std::unique_ptr<FastPath>> fps_;
     std::vector<std::unique_ptr<LoadBalancer>> lbs_;
     
@@ -537,6 +540,8 @@ private:
         std::cout << "╠══════════════════════════════════════════════════════════════╣\n";
         std::cout << "║ Forwarded:          " << std::setw(12) << stats_.forwarded.load() << "                           ║\n";
         std::cout << "║ Dropped:            " << std::setw(12) << stats_.dropped.load() << "                           ║\n";
+        std::cout << "╠══════════════════════════════════════════════════════════════╣\n";
+        std::cout << size_stats_.toReportString();
         
         // Thread stats
         std::cout << "╠══════════════════════════════════════════════════════════════╣\n";
