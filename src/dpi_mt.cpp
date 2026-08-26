@@ -23,6 +23,8 @@
 #include "types.h"
 #include "statistics.h"
 #include "rule_config.h"
+#include "logger.h"
+#include "json_report.h"
 
 using namespace PacketAnalyzer;
 using namespace DPI;
@@ -431,7 +433,7 @@ public:
         });
         
         // Read and dispatch packets
-        std::cout << "[Reader] Processing packets...\n";
+        NetGuard::Logger::info("Processing packets...");
         RawPacket raw;
         ParsedPacket parsed;
         uint32_t pkt_id = 0;
@@ -498,7 +500,7 @@ public:
             lbs_[lb_idx]->queue().push(std::move(pkt));
         }
         
-        std::cout << "[Reader] Done reading " << pkt_id << " packets\n";
+        NetGuard::Logger::info("Done reading " + std::to_string(pkt_id) + " packets");
         reader.close();
         
         // Wait for queues to drain
@@ -587,6 +589,26 @@ private:
                 std::cout << "  - " << sni << " -> " << appTypeToString(app) << "\n";
             }
         }
+        
+        // Write the same numbers out as a JSON report
+        NetGuard::JsonReportData json_data;
+        json_data.total_packets = stats_.total_packets.load();
+        json_data.total_bytes = stats_.total_bytes.load();
+        json_data.tcp_packets = stats_.tcp_packets.load();
+        json_data.udp_packets = stats_.udp_packets.load();
+        json_data.forwarded = stats_.forwarded.load();
+        json_data.dropped = stats_.dropped.load();
+        json_data.min_packet_size = size_stats_.getMinPacketSize();
+        json_data.max_packet_size = size_stats_.getMaxPacketSize();
+        json_data.avg_packet_size = size_stats_.getAveragePacketSize();
+        json_data.ipv4_packets = size_stats_.getIPv4Packets();
+        json_data.non_ipv4_packets = size_stats_.getNonIPv4Packets();
+
+        for (const auto& [app, count] : sorted_apps) {
+            json_data.app_breakdown.push_back({appTypeToString(app), count});
+        }
+
+        NetGuard::JsonReportWriter::writeToFile(json_data, "report.json");
     }
 };
 
